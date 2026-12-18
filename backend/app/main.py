@@ -150,10 +150,23 @@ async def lifespan(app: FastAPI):
     await market_provider.stop()
 
 
+raw_origins = [o.strip() for o in settings.allowed_origins.split(",") if o.strip()]
+allowed_origins = list(
+    dict.fromkeys(
+        [
+            *raw_origins,
+            "https://quotex-ai-signal-bot.vercel.app",
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+        ]
+    )
+)
+
 app = FastAPI(title="Quotex AI Ultra-Fast Signal Engine", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[o.strip() for o in settings.allowed_origins.split(",")],
+    allow_origins=allowed_origins,
+    allow_origin_regex=r"https://.*\.vercel\.app$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -232,42 +245,3 @@ async def get_performance(db: AsyncSession = Depends(get_db)) -> PerformanceSumm
     rows = (await db.execute(select(SignalRecord).where(SignalRecord.result.in_(["WIN", "LOSS", "TIE"])))).scalars().all()
     wins = sum(1 for r in rows if r.result == "WIN")
     losses = sum(1 for r in rows if r.result == "LOSS")
-    ties = sum(1 for r in rows if r.result == "TIE")
-    decided = wins + losses
-    return PerformanceSummaryOut(
-        total_settled=len(rows),
-        wins=wins,
-        losses=losses,
-        ties=ties,
-        win_rate=round((wins / decided) * 100.0, 2) if decided else 0.0,
-        net_profit_units=round(sum(r.net_pnl_units for r in rows), 2),
-        payout_ratio=settings.payout_ratio,
-        by_asset=[],
-        by_timeframe=[],
-        by_session=[],
-    )
-
-
-@app.post("/api/backtest", response_model=BacktestResultOut)
-async def execute_backtest(req: BacktestRequest, db: AsyncSession = Depends(get_db)) -> BacktestResultOut:
-    bars_1m = await market_provider.fetch_historical_1m(req.symbol, outputsize=min(req.bars * 5, 5000))
-    if len(bars_1m) < 120:
-        raise HTTPException(status_code=503, detail="Insufficient historical data")
-    tmp = MultiTimeframeCandleStore(max_bars=5000)
-    tmp.load_historical_1m(req.symbol, bars_1m)
-    df = tmp.get_dataframe(req.symbol, req.timeframe, include_developing=False)
-    res, (is_cal, a, b) = run_walk_forward_backtest(req.symbol, req.timeframe, df, req.min_confidence, req.payout_ratio, req.train_split)
-    signal_manager.set_calibration(req.symbol, req.timeframe, is_cal, a, b)
-    return res
-
-
-@app.websocket("/ws/signals")
-async def websocket_endpoint(websocket: WebSocket):
-    await hub.connect(websocket)
-    try:
-        ranked = BestSignalScanner.rank_signals(signal_manager.get_active_signals())
-        await websocket.send_text(json.dumps({"type": "INITIAL_SNAPSHOT", "signals": [s.model_dump() for s in ranked]}, default=str))
-        while True:
-            await websocket.receive_text()
-    except WebSocketDisconnect:
-        hub.disconnect(websocket)
