@@ -8,6 +8,7 @@ interface RawSignal {
   pair?: string;
   asset?: string;
   name?: string;
+  display_name?: string;
   direction?: SignalDirection;
   signal?: SignalDirection;
   side?: SignalDirection;
@@ -15,10 +16,13 @@ interface RawSignal {
   tf?: string;
   score?: number;
   confidence?: number;
+  confidence_score?: number;
   entry?: number | string;
   entry_price?: number | string;
+  entry_reference?: number | string;
   price?: number | string;
   created_at?: string | number;
+  generated_at?: string | number;
   timestamp?: string | number;
   time?: string | number;
   expires_at?: string | number;
@@ -89,7 +93,7 @@ function isWeekendClosed(symbol: string, nowMs: number): boolean {
 }
 
 function normalizeSignal(raw: RawSignal, fallbackIndex: number): NormalizedSignal | null {
-  const rawSym = (raw.symbol || raw.pair || raw.asset || raw.name || "").trim();
+  const rawSym = (raw.symbol || raw.pair || raw.asset || raw.display_name || raw.name || "").trim();
   const rawDir = (raw.direction || raw.signal || raw.side || "").toString().toUpperCase().trim();
   if (!rawSym && !rawDir) return null;
 
@@ -102,6 +106,7 @@ function normalizeSignal(raw: RawSignal, fallbackIndex: number): NormalizedSigna
   const now = Date.now();
 
   const generatedAtMs =
+    parseEpochMs(raw.generated_at) ??
     parseEpochMs(raw.created_at) ??
     parseEpochMs(raw.timestamp) ??
     parseEpochMs(raw.time) ??
@@ -122,16 +127,20 @@ function normalizeSignal(raw: RawSignal, fallbackIndex: number): NormalizedSigna
   const scoreVal =
     typeof raw.score === "number"
       ? raw.score
+      : typeof raw.confidence_score === "number"
+      ? raw.confidence_score
       : typeof raw.confidence === "number"
       ? raw.confidence
       : null;
 
-  const entryRaw = raw.entry ?? raw.entry_price ?? raw.price;
+  const entryRaw =
+    raw.entry ?? raw.entry_price ?? raw.entry_reference ?? raw.price;
   const entryNum = entryRaw !== undefined && entryRaw !== null ? Number(entryRaw) : NaN;
   const entryPrice = Number.isFinite(entryNum) ? entryNum : null;
 
+  const rawLabel = raw.display_name || raw.name;
   const displayName =
-    raw.name && !raw.name.includes("/") ? `${raw.name} (${rawSym || "PAIR"})` : rawSym || "UNKNOWN";
+    rawLabel && !rawLabel.includes("/") ? `${rawLabel} (${rawSym || "PAIR"})` : rawLabel || rawSym || "UNKNOWN";
 
   return {
     key: String(raw.id ?? `${rawSym}-${tf}-${generatedAtMs}-${fallbackIndex}`),
