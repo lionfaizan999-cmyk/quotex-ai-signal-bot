@@ -42,26 +42,8 @@ interface NormalizedSignal {
   isWeekendClosedPair: boolean;
 }
 
-const DEFAULT_API_URL = "https://quotex-ai-signal-bot-yjtp.onrender.com";
-
-function getApiBase(): string {
-  const envUrl = (import.meta.env.VITE_API_URL as string | undefined)?.trim();
-  const base = envUrl && envUrl.length > 0 ? envUrl : DEFAULT_API_URL;
-  return base.replace(/\/+$/, "");
-}
-
-function getWsBase(apiBase: string): string {
-  if (apiBase.startsWith("https://")) {
-    return `wss://${apiBase.slice("https://".length)}`;
-  }
-  if (apiBase.startsWith("http://")) {
-    return `ws://${apiBase.slice("http://".length)}`;
-  }
-  return apiBase;
-}
-
-const API_BASE = getApiBase();
-const WS_BASE = getWsBase(API_BASE);
+const API_BASE = "https://quotex-ai-signal-bot-yjtp.onrender.com";
+const WS_BASE = "wss://quotex-ai-signal-bot-yjtp.onrender.com";
 
 function parseEpochMs(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) {
