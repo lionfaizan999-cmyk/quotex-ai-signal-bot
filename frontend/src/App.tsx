@@ -42,8 +42,26 @@ interface NormalizedSignal {
   isWeekendClosedPair: boolean;
 }
 
-const API_BASE = "http://127.0.0.1:8000";
-const WS_BASE = "ws://127.0.0.1:8000";
+const DEFAULT_API_URL = "https://quotex-ai-signal-bot-yjtp.onrender.com";
+
+function getApiBase(): string {
+  const envUrl = (import.meta.env.VITE_API_URL as string | undefined)?.trim();
+  const base = envUrl && envUrl.length > 0 ? envUrl : DEFAULT_API_URL;
+  return base.replace(/\/+$/, "");
+}
+
+function getWsBase(apiBase: string): string {
+  if (apiBase.startsWith("https://")) {
+    return `wss://${apiBase.slice("https://".length)}`;
+  }
+  if (apiBase.startsWith("http://")) {
+    return `ws://${apiBase.slice("http://".length)}`;
+  }
+  return apiBase;
+}
+
+const API_BASE = getApiBase();
+const WS_BASE = getWsBase(API_BASE);
 
 function parseEpochMs(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) {
@@ -84,8 +102,7 @@ function isWeekendClosed(symbol: string, nowMs: number): boolean {
   if (upper.includes("BTC") || upper.includes("ETH") || upper.includes("CRYPTO")) {
     return false;
   }
-  const day = new Date(nowMs).getUTCDay(); // 0 = Sun, 6 = Sat
-  // Crypto runs 24/7; spot Forex and Gold typically close over the weekend
+  const day = new Date(nowMs).getUTCDay();
   return day === 6 || (day === 0 && new Date(nowMs).getUTCHours() < 21);
 }
 
@@ -166,11 +183,10 @@ function formatCountdown(remainingMs: number): string {
 
 export default function App() {
   const [signals, setSignals] = useState<NormalizedSignal[]>([]);
-  const [feedMode, setFeedMode] = useState<"LIVE_WS" | "POLLING" | "DISCONNECTED">("LIVE_WS");
+  const [feedMode, setFeedMode] = useState<"LIVE_WS" | "POLLING" | "DISCONNECTED">("POLLING");
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [showExpired, setShowExpired] = useState<boolean>(true);
 
-  // 1-second clock for live expiry countdowns
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(timer);
@@ -205,7 +221,6 @@ export default function App() {
     });
   };
 
-  // Initial fetch + fallback polling + WebSocket stream
   useEffect(() => {
     let active = true;
 
@@ -263,7 +278,6 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#070b14] text-slate-100 p-6 font-sans">
       <div className="max-w-6xl mx-auto space-y-6">
-        {/* Top Header */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
           <div>
             <h1 className="text-xl font-bold tracking-wide text-white flex items-center gap-2">
@@ -288,7 +302,6 @@ export default function App() {
           </div>
         </div>
 
-        {/* Quick Usage Guide Banner */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs bg-slate-900/70 border border-slate-800 rounded-xl p-4">
           <div>
             <span className="font-semibold text-cyan-400">1. UP vs. DOWN Setup:</span>{" "}
@@ -306,7 +319,6 @@ export default function App() {
           </div>
         </div>
 
-        {/* Signal Cards Grid */}
         {visibleSignals.length === 0 ? (
           <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-8 text-center text-slate-400 text-sm">
             Waiting for live market signals meeting your confidence threshold...
@@ -345,7 +357,6 @@ export default function App() {
                       : "bg-[#0c1322] border-slate-800 hover:border-slate-700"
                   }`}
                 >
-                  {/* Top Row: Coin Name + UP/DOWN Badge */}
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <div className="flex items-center gap-2 flex-wrap">
@@ -386,7 +397,6 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Time & Expiry Row */}
                   <div className="mt-4 pt-3 border-t border-slate-800/90 grid grid-cols-3 gap-2 text-xs">
                     <div>
                       <div className="text-slate-500">Signal Time</div>
@@ -412,7 +422,6 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Action Instruction Box */}
                   <div
                     className={`mt-3 rounded-lg p-3 text-xs leading-relaxed ${
                       isExpired
