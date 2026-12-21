@@ -33,15 +33,30 @@ class MultiTimeframeCandleStore:
     def load_historical_1m(self, symbol: str, bars_1m: List[HistoricalBar]) -> None:
         if not bars_1m:
             return
+        # Sort chronologically and deduplicate by timestamp to keep bucket aggregation exact
+        dedup: Dict[int, HistoricalBar] = {}
+        for bar in bars_1m:
+            if bar.open <= 0 or bar.high <= 0 or bar.low <= 0 or bar.close <= 0 or bar.high < bar.low:
+                continue
+            dedup[int(bar.timestamp_sec)] = bar
+        sorted_bars = [dedup[ts] for ts in sorted(dedup)]
+        if not sorted_bars:
+            return
+
         for tf, period_sec in SUPPORTED_TIMEFRAMES.items():
             dq = self._ensure_bucket(symbol, tf)
-            dq.clear()
-            for bar in bars_1m:
-                bucket_start = (bar.timestamp_sec // period_sec) * period_sec
-                if not dq or dq[-1].time < bucket_start:
-                    if dq:
-                        dq[-1].is_closed = True
-                    dq.append(
+            existing_latest_bars: List[Candle] = []
+            last_hist_bucket = (sorted_bars[-1].timestamp_sec // period_sec) * period_sec
+            if dq:
+                existing_latest_bars = [c for c in dq if c.time > last_hist_bucket]
+
+            rebuilt: Deque[Candle] = deque(maxlen=self.max_bars)
+            for bar in sorted_bars:
+                bucket_start = (int(bar.timestamp_sec) // period_sec) * period_sec
+                if not rebuilt or rebuilt[-1].time < bucket_start:
+                    if rebuilt:
+                        rebuilt[-1].is_closed = True
+                    rebuilt.append(
                         Candle(
                             time=bucket_start,
                             open=bar.open,
@@ -53,13 +68,21 @@ class MultiTimeframeCandleStore:
                             is_closed=False,
                         )
                     )
-                elif dq[-1].time == bucket_start:
-                    cur = dq[-1]
+                elif rebuilt[-1].time == bucket_start:
+                    cur = rebuilt[-1]
                     cur.high = max(cur.high, bar.high)
                     cur.low = min(cur.low, bar.low)
                     cur.close = bar.close
                     cur.volume += bar.volume
                     cur.tick_count += 1
+
+            # Preserve live candles formed after the historical snapshot
+            if existing_latest_bars and rebuilt:
+                rebuilt[-1].is_closed = True
+                for c in existing_latest_bars:
+                    rebuilt.append(c)
+
+            self._candles[symbol][tf] = rebuilt
 
     def ingest_tick(self, tick: MarketTick) -> Dict[str, Tuple[Candle, bool]]:
         self._last_tick[tick.symbol] = tick

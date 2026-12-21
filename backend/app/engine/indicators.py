@@ -1,7 +1,16 @@
+import math
 from dataclasses import dataclass
 from typing import List
 import numpy as np
 import pandas as pd
+
+
+def _safe_float(val: object, default: float = 0.0) -> float:
+    try:
+        f = float(val)  # type: ignore[arg-type]
+        return f if math.isfinite(f) else default
+    except (TypeError, ValueError):
+        return default
 
 
 @dataclass
@@ -82,22 +91,31 @@ def compute_indicators(df: pd.DataFrame) -> TechnicalAnalysisSnapshot | None:
     adx_14 = dx.ewm(alpha=1 / 14, adjust=False).mean()
 
     typical = (high + low + close) / 3.0
-    if volume.sum() > 0:
-        vwap_val = float(((typical * volume).rolling(50).sum() / volume.rolling(50).sum().replace(0, np.nan)).iloc[-1])
+    vol_roll = volume.rolling(50).sum()
+    if float(vol_roll.iloc[-1] or 0.0) > 0.0:
+        vwap_val = _safe_float(((typical * volume).rolling(50).sum() / vol_roll.replace(0, np.nan)).iloc[-1], float(typical.rolling(30).mean().iloc[-1]))
     else:
-        vwap_val = float(typical.rolling(30).mean().iloc[-1])
+        vwap_val = _safe_float(typical.rolling(30).mean().iloc[-1], float(close.iloc[-1]))
 
-    sup = float(low.iloc[-21:-1].min())
-    res = float(high.iloc[-21:-1].max())
+    sup = _safe_float(low.iloc[-21:-1].min(), float(low.iloc[-1]))
+    res = _safe_float(high.iloc[-21:-1].max(), float(high.iloc[-1]))
 
-    c_now, o_now, h_now, l_now = float(close.iloc[-1]), float(open_.iloc[-1]), float(high.iloc[-1]), float(low.iloc[-1])
-    c_prev, o_prev = float(close.iloc[-2]), float(open_.iloc[-2])
-    e9, e20, e50, e200 = float(ema_9.iloc[-1]), float(ema_20.iloc[-1]), float(ema_50.iloc[-1]), float(ema_200.iloc[-1])
-    rsi_val = float(rsi.iloc[-1])
-    m_line, m_sig = float(macd_line.iloc[-1]), float(macd_signal.iloc[-1])
-    m_hist, m_hist_prev = float(macd_hist.iloc[-1]), float(macd_hist.iloc[-2])
-    sk, sd = float(stoch_k.iloc[-1]), float(stoch_d.iloc[-1])
-    adx_val = float(adx_14.iloc[-1])
+    c_now = _safe_float(close.iloc[-1])
+    o_now = _safe_float(open_.iloc[-1], c_now)
+    c_prev = _safe_float(close.iloc[-2], c_now)
+    o_prev = _safe_float(open_.iloc[-2], c_prev)
+    e9 = _safe_float(ema_9.iloc[-1], c_now)
+    e20 = _safe_float(ema_20.iloc[-1], c_now)
+    e50 = _safe_float(ema_50.iloc[-1], c_now)
+    e200 = _safe_float(ema_200.iloc[-1], c_now)
+    rsi_val = _safe_float(rsi.iloc[-1], 50.0)
+    m_line = _safe_float(macd_line.iloc[-1], 0.0)
+    m_sig = _safe_float(macd_signal.iloc[-1], 0.0)
+    m_hist = _safe_float(macd_hist.iloc[-1], 0.0)
+    m_hist_prev = _safe_float(macd_hist.iloc[-2], 0.0)
+    sk = _safe_float(stoch_k.iloc[-1], 50.0)
+    sd = _safe_float(stoch_d.iloc[-1], 50.0)
+    adx_val = _safe_float(adx_14.iloc[-1], 0.0)
 
     structure = "BULLISH" if (e9 > e20 > e50 and adx_val >= 18.0) else "BEARISH" if (e9 < e20 < e50 and adx_val >= 18.0) else "RANGING"
 
@@ -117,11 +135,13 @@ def compute_indicators(df: pd.DataFrame) -> TechnicalAnalysisSnapshot | None:
         bull_r.append("EMA 9/20/50 bullish alignment")
         if c_now > e200:
             bull_pts += 5.0
+            bull_r.append("Price above EMA 200 trend filter")
     elif e9 < e20 < e50:
         bear_pts += 25.0
         bear_r.append("EMA 9/20/50 bearish alignment")
         if c_now < e200:
             bear_pts += 5.0
+            bear_r.append("Price below EMA 200 trend filter")
 
     if 50.0 <= rsi_val <= 75.0 and sk > sd:
         bull_pts += 20.0
@@ -176,18 +196,18 @@ def compute_indicators(df: pd.DataFrame) -> TechnicalAnalysisSnapshot | None:
         ema_20=e20,
         ema_50=e50,
         ema_200=e200,
-        sma_20=float(sma_20.iloc[-1]),
+        sma_20=_safe_float(sma_20.iloc[-1], c_now),
         rsi_14=rsi_val,
         macd_line=m_line,
         macd_signal=m_sig,
         macd_hist=m_hist,
-        bb_upper=float(bb_upper.iloc[-1]),
-        bb_middle=float(sma_20.iloc[-1]),
-        bb_lower=float(bb_lower.iloc[-1]),
+        bb_upper=_safe_float(bb_upper.iloc[-1], c_now),
+        bb_middle=_safe_float(sma_20.iloc[-1], c_now),
+        bb_lower=_safe_float(bb_lower.iloc[-1], c_now),
         stoch_k=sk,
         stoch_d=sd,
         adx_14=adx_val,
-        atr_14=max(float(atr_14.iloc[-1]), 1e-8),
+        atr_14=max(_safe_float(atr_14.iloc[-1], 1e-8), 1e-8),
         vwap=vwap_val,
         nearest_support=sup,
         nearest_resistance=res,

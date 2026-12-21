@@ -63,6 +63,29 @@ class SystemHealthOut(BaseModel):
     down_opportunities_count: int
     server_time: datetime
     otc_feed_connected: bool
+    market_open: bool = True
+    last_tick_at: Optional[datetime] = None
+    last_error: Optional[str] = None
+    rate_limited: bool = False
+    rate_limit_retry_after_seconds: int = 0
+    rate_limit_message: Optional[str] = None
+
+
+class SignalDiagnosticOut(BaseModel):
+    symbol: str
+    timeframe: str
+    code: str
+    reason: str
+    direction_bias: str = "NEUTRAL"
+    score: float = 0.0
+    min_confidence: float = 80.0
+    market_trend: str = "RANGING"
+    adx_14: float = 0.0
+    rsi_14: float = 50.0
+    bars_count: int = 0
+    bar_progress_pct: int = 0
+    confirmations: List[str] = Field(default_factory=list)
+    updated_at: datetime
 
 
 class PerformanceSummaryOut(BaseModel):

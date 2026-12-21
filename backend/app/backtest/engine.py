@@ -17,13 +17,31 @@ def run_walk_forward_backtest(
     split_idx = int(total_bars * train_split)
     is_recs, oos_recs = [], []
 
+    if total_bars < 62:
+        return BacktestResultOut(
+            symbol=symbol,
+            timeframe=timeframe,
+            total_bars_tested=total_bars,
+            in_sample_signals=0,
+            in_sample_win_rate=0.0,
+            out_of_sample_signals=0,
+            out_of_sample_wins=0,
+            out_of_sample_losses=0,
+            out_of_sample_win_rate=0.0,
+            expected_value_per_trade=0.0,
+            net_return_units=0.0,
+            calibrated=False,
+            sample_warning=f"Need at least 62 bars to backtest (got {total_bars}).",
+            recent_trades=[],
+        ), (False, -0.08, 5.5)
+
     for i in range(60, total_bars - 1):
         ta = compute_indicators(df.iloc[: i + 1])
         if not ta or ta.direction_bias == "NEUTRAL":
             continue
         entry = float(df["close"].iloc[i])
         expiry = float(df["close"].iloc[i + 1])
-        if expiry == entry:
+        if not np.isfinite(entry) or not np.isfinite(expiry) or expiry == entry:
             continue
         won = 1 if ((ta.direction_bias == "UP" and expiry > entry) or (ta.direction_bias == "DOWN" and expiry < entry)) else 0
         rec = {"time": int(df["time"].iloc[i]), "direction": ta.direction_bias, "raw_score": ta.raw_confluence_score, "won": won}
@@ -40,7 +58,10 @@ def run_walk_forward_backtest(
             calibrated = True
 
     def score_fn(raw: float) -> float:
-        return float(100.0 / (1.0 + np.exp(platt_a * raw + platt_b))) if calibrated else raw
+        if not calibrated:
+            return raw
+        z = float(np.clip(platt_a * raw + platt_b, -60.0, 60.0))
+        return float(100.0 / (1.0 + np.exp(z)))
 
     is_f = [r for r in is_recs if score_fn(r["raw_score"]) >= min_confidence]
     oos_f = [r for r in oos_recs if score_fn(r["raw_score"]) >= min_confidence]

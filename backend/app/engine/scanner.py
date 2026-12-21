@@ -11,7 +11,8 @@ class BestSignalScanner:
 
         ranked: List[SignalOut] = []
         for s in signals:
-            if s.signal_age_seconds > max_age_seconds:
+            effective_max_age = max(max_age_seconds, s.expiry_seconds)
+            if s.signal_age_seconds > effective_max_age:
                 continue
             sc = s.confidence_score
             if s.status == "CONFIRMED":
