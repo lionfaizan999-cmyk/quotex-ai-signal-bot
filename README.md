@@ -4,7 +4,7 @@ A real-time automated trading signal engine built strictly for Gold (XAU/USD) wi
 
 Live Links
 
-Frontend (Vercel): https://quotex-ai-signal-olux1cigy-vercel-abc4.vercel.app/
+Frontend (Vercel): https://quotex-ai-signal-bot.vercel.app/
 
 Backend API (Render): https://quotex-ai-signal-bot-yjtp.onrender.com
 
