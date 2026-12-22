@@ -1,5 +1,5 @@
 export type SignalDirection = 'UP' | 'DOWN';
-export type SignalStatus = 'DEVELOPING' | 'CONFIRMED' | 'INVALIDATED' | 'EXPIRED';
+export type SignalStatus = 'DEVELOPING' | 'CONFIRMED' | 'INVALIDATED' | 'EXPIRED' | string;
 
 export interface AssetInfo {
   symbol: string;
@@ -42,4 +42,29 @@ export interface TradingSignal {
   result: string;
   net_pnl_units: number;
   rank_score: number;
+}
+
+export interface SignalDiagnostic {
+  symbol: string;
+  timeframe: string;
+  code: string;
+  market_trend: string;
+  direction_bias: string;
+  score: number;
+  min_confidence: number;
+  adx_14: number;
+  rsi_14: number;
+  bars_count: number;
+  bar_progress_pct: number;
+}
+
+export interface SystemHealth {
+  server_time?: string | number;
+  market_open?: boolean;
+  market_data_status?: string;
+  feed_latency_ms?: number;
+  rate_limited?: boolean;
+  rate_limit_retry_after_seconds?: number;
+  rate_limit_message?: string;
+  last_error?: string | null;
 }
