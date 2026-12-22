@@ -337,6 +337,7 @@ allowed_origins = list(
     dict.fromkeys(
         [
             *raw_origins,
+            "https://quotex-ai-signal-bot-1-a4hm.onrender.com",
             "https://quotex-ai-signal-bot.vercel.app",
             "http://localhost:5173",
             "http://127.0.0.1:5173",
@@ -350,7 +351,7 @@ app = FastAPI(title="Quotex AI Ultra-Fast Signal Engine", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
-    allow_origin_regex=r"https://.*\.vercel\.app$",
+    allow_origin_regex=r"https://.*\.(vercel\.app|onrender\.com)$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
